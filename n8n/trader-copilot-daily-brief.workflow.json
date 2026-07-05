@@ -1,0 +1,452 @@
+﻿{
+    "id":  "public-workflow-id-daily-brief",
+    "name":  "Trader Copilot - Daily Brief",
+    "active":  true,
+    "settings":  {
+                     "executionOrder":  "v1",
+                     "timezone":  "Europe/Moscow"
+                 },
+    "versionId":  "public-version-id-daily-brief",
+    "nodes":  [
+                  {
+                      "id":  "public-node-01",
+                      "name":  "Schedule Trigger",
+                      "type":  "n8n-nodes-base.scheduleTrigger",
+                      "typeVersion":  1.3,
+                      "position":  [
+                                       220,
+                                       220
+                                   ],
+                      "parameters":  {
+                                         "rule":  {
+                                                      "interval":  [
+                                                                       {
+                                                                           "field":  "days",
+                                                                           "triggerAtHour":  9,
+                                                                           "triggerAtMinute":  0
+                                                                       }
+                                                                   ]
+                                                  }
+                                     }
+                  },
+                  {
+                      "id":  "public-node-02",
+                      "name":  "Test Webhook",
+                      "type":  "n8n-nodes-base.webhook",
+                      "typeVersion":  2.1,
+                      "position":  [
+                                       220,
+                                       420
+                                   ],
+                      "parameters":  {
+                                         "httpMethod":  "GET",
+                                         "path":  "public-trader-copilot-daily-brief",
+                                         "options":  {
+
+                                                     },
+                                         "responseMode":  "lastNode",
+                                         "responseData":  "allEntries"
+                                     },
+                      "webhookId":  "public-webhook-id-daily-brief"
+                  },
+                  {
+                      "id":  "public-node-03",
+                      "name":  "Init Publication",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       500,
+                                       320
+                                   ],
+                      "parameters":  {
+                                         "mode":  "runOnceForAllItems",
+                                         "jsCode":  "const uuidv4 = () =\u003e \u0027xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx\u0027.replace(/[xy]/g, (c) =\u003e {\n  const r = Math.random() * 16 | 0;\n  const v = c === \u0027x\u0027 ? r : (r \u0026 0x3 | 0x8);\n  return v.toString(16);\n});\n\nconst now = new Date();\nconst firstInput = $input.all()[0]?.json ?? {};\nconst hasWebhookPayload = Object.keys(firstInput).length \u003e 0;\nconst reportDateMsk = new Intl.DateTimeFormat(\u0027en-CA\u0027, {\n  timeZone: \u0027Europe/Moscow\u0027,\n  year: \u0027numeric\u0027,\n  month: \u00272-digit\u0027,\n  day: \u00272-digit\u0027,\n}).format(now);\nconst generatedAtMsk = new Intl.DateTimeFormat(\u0027ru-RU\u0027, {\n  timeZone: \u0027Europe/Moscow\u0027,\n  year: \u0027numeric\u0027,\n  month: \u00272-digit\u0027,\n  day: \u00272-digit\u0027,\n  hour: \u00272-digit\u0027,\n  minute: \u00272-digit\u0027,\n  second: \u00272-digit\u0027,\n  hour12: false,\n}).format(now);\n\nreturn [{\n  json: {\n    brief_run_id: uuidv4(),\n    workflow_name: \u0027Trader Copilot - Daily Brief\u0027,\n    report_date_msk: reportDateMsk,\n    generated_at_utc: now.toISOString(),\n    generated_at_msk: generatedAtMsk,\n    triggered_by: hasWebhookPayload ? \u0027webhook\u0027 : \u0027schedule\u0027,\n  },\n}];"
+                                     }
+                  },
+                  {
+                      "id":  "public-node-04",
+                      "name":  "Insert Brief Run",
+                      "type":  "n8n-nodes-base.postgres",
+                      "typeVersion":  2.6,
+                      "position":  [
+                                       780,
+                                       320
+                                   ],
+                      "parameters":  {
+                                         "resource":  "database",
+                                         "operation":  "executeQuery",
+                                         "query":  "INSERT INTO tc_pipeline_runs (\n  run_id,\n  workflow_name,\n  status,\n  triggered_by,\n  started_at_utc,\n  source_summary_json\n)\nVALUES (\n  $1::uuid,\n  $2::text,\n  \u0027running\u0027,\n  $3::text,\n  $4::timestamptz,\n  \u0027[]\u0027::jsonb\n)\nRETURNING run_id::text AS run_id, status;",
+                                         "options":  {
+                                                         "queryReplacement":  [
+                                                                                  "={{ $node[\"Init Publication\"].json[\"brief_run_id\"] }}",
+                                                                                  "={{ $node[\"Init Publication\"].json[\"workflow_name\"] }}",
+                                                                                  "={{ $node[\"Init Publication\"].json[\"triggered_by\"] }}",
+                                                                                  "={{ $node[\"Init Publication\"].json[\"generated_at_utc\"] }}"
+                                                                              ]
+                                                     }
+                                     },
+                      "credentials":  {
+                                          "postgres":  {
+                                                           "id":  "public-postgres-credential",
+                                                           "name":  "Public Postgres Credential"
+                                                       }
+                                      }
+                  },
+                  {
+                      "id":  "public-node-05",
+                      "name":  "Collect Live Data",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       1060,
+                                       320
+                                   ],
+                      "parameters":  {
+                                         "mode":  "runOnceForAllItems",
+                                         "jsCode":  "const init = $node[\u0027Init Publication\u0027].json;\n\nconst endpoints = {\n  calendar: \u0027https://nfs.faireconomy.media/ff_calendar_thisweek.json\u0027,\n  tvScan: \u0027https://scanner.tradingview.com/global/scan\u0027,\n  eurusdFallback: \u0027https://api.frankfurter.app/latest?from=EUR\u0026to=USD\u0027,\n  usdjpyFallback: \u0027https://api.frankfurter.app/latest?from=USD\u0026to=JPY\u0027,\n  btcStats: \u0027https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT\u0027,\n  news: {\n    global: \u0027https://news.google.com/rss/search?q=global+economy+OR+central+bank+when:1d\u0026hl=en-US\u0026gl=US\u0026ceid=US:en\u0027,\n    oil: \u0027https://news.google.com/rss/search?q=Brent+oil+OR+OPEC+OR+crude+oil+when:1d\u0026hl=en-US\u0026gl=US\u0026ceid=US:en\u0027,\n    gold: \u0027https://news.google.com/rss/search?q=gold+price+OR+XAUUSD+when:1d\u0026hl=en-US\u0026gl=US\u0026ceid=US:en\u0027,\n    eurusd: \u0027https://news.google.com/rss/search?q=EURUSD+OR+ECB+OR+Federal+Reserve+when:1d\u0026hl=en-US\u0026gl=US\u0026ceid=US:en\u0027,\n    usdjpy: \u0027https://news.google.com/rss/search?q=USDJPY+OR+Bank+of+Japan+OR+yen+when:1d\u0026hl=en-US\u0026gl=US\u0026ceid=US:en\u0027,\n    bitcoin: \u0027https://news.google.com/rss/search?q=Bitcoin+BTC+crypto+when:1d\u0026hl=en-US\u0026gl=US\u0026ceid=US:en\u0027,\n  },\n};\n\nconst defaultHeaders = {\n  \u0027user-agent\u0027: \u0027Mozilla/5.0 Trader Copilot/1.0\u0027,\n};\n\nconst sourceSummary = [];\n\nconst loadSource = async (sourceName, endpoint, loader, fallbackValue) =\u003e {\n  const requestedAt = new Date().toISOString();\n  try {\n    const value = await loader();\n    const fetchedAt = new Date().toISOString();\n    let itemsCount = null;\n    if (Array.isArray(value)) {\n      itemsCount = value.length;\n    } else if (value \u0026\u0026 Array.isArray(value.items)) {\n      itemsCount = value.items.length;\n    } else if (value \u0026\u0026 Array.isArray(value.data)) {\n      itemsCount = value.data.length;\n    }\n    sourceSummary.push({\n      source_name: sourceName,\n      endpoint,\n      status: \u0027success\u0027,\n      requested_at_utc: requestedAt,\n      fetched_at_utc: fetchedAt,\n      items_count: itemsCount,\n    });\n    return value;\n  } catch (error) {\n    sourceSummary.push({\n      source_name: sourceName,\n      endpoint,\n      status: \u0027error\u0027,\n      requested_at_utc: requestedAt,\n      fetched_at_utc: new Date().toISOString(),\n      error_message: error.message,\n    });\n    return fallbackValue;\n  }\n};\n\nconst normalizeHelperResponse = (response) =\u003e {\n  if (response == null) {\n    return {\n      ok: true,\n      status: 200,\n      statusText: \u0027OK\u0027,\n      async json() {\n        return null;\n      },\n      async text() {\n        return \u0027\u0027;\n      },\n    };\n  }\n\n  if (Buffer.isBuffer(response)) {\n    const text = response.toString(\u0027utf8\u0027);\n    return {\n      ok: true,\n      status: 200,\n      statusText: \u0027OK\u0027,\n      async json() {\n        return JSON.parse(text);\n      },\n      async text() {\n        return text;\n      },\n    };\n  }\n\n  if (typeof response === \u0027string\u0027) {\n    return {\n      ok: true,\n      status: 200,\n      statusText: \u0027OK\u0027,\n      async json() {\n        return JSON.parse(response);\n      },\n      async text() {\n        return response;\n      },\n    };\n  }\n\n  if (typeof response === \u0027object\u0027) {\n    return {\n      ok: true,\n      status: 200,\n      statusText: \u0027OK\u0027,\n      async json() {\n        return response;\n      },\n      async text() {\n        return JSON.stringify(response);\n      },\n    };\n  }\n\n  const text = String(response);\n  return {\n    ok: true,\n    status: 200,\n    statusText: \u0027OK\u0027,\n    async json() {\n      return JSON.parse(text);\n    },\n    async text() {\n      return text;\n    },\n  };\n};\n\nconst httpRequest = async (url, options = {}) =\u003e {\n  if (typeof fetch === \u0027function\u0027) {\n    return await fetch(url, {\n      ...options,\n      headers: {\n        ...defaultHeaders,\n        ...(options.headers || {}),\n      },\n    });\n  }\n  if (this.helpers?.httpRequest) {\n    const requestOptions = {\n      url,\n      method: options.method || \u0027GET\u0027,\n      headers: {\n        ...defaultHeaders,\n        ...(options.headers || {}),\n      },\n      body: options.body,\n      json: false,\n      encoding: null,\n    };\n    const response = await this.helpers.httpRequest(requestOptions);\n    return normalizeHelperResponse(response);\n  }\n  throw new Error(\u0027No HTTP client available in Code node\u0027);\n};\n\nconst fetchJson = async (url, options = {}) =\u003e {\n  const response = await httpRequest(url, options);\n  if (!response.ok) {\n    throw new Error(`HTTP ${response.status} ${response.statusText}`);\n  }\n  return await response.json();\n};\n\nconst fetchText = async (url, options = {}) =\u003e {\n  const response = await httpRequest(url, options);\n  if (!response.ok) {\n    throw new Error(`HTTP ${response.status} ${response.statusText}`);\n  }\n  return await response.text();\n};\n\nconst decodeEntities = (text = \u0027\u0027) =\u003e text\n  .replace(/\u003c!\\[CDATA\\[/g, \u0027\u0027)\n  .replace(/\\]\\]\u003e/g, \u0027\u0027)\n  .replace(/\u0026amp;/g, \u0027\u0026\u0027)\n  .replace(/\u0026lt;/g, \u0027\u003c\u0027)\n  .replace(/\u0026gt;/g, \u0027\u003e\u0027)\n  .replace(/\u0026quot;/g, \u0027\"\u0027)\n  .replace(/\u0026#39;/g, \"\u0027\")\n  .replace(/\\s+/g, \u0027 \u0027)\n  .trim();\n\nconst parseTag = (block, tag) =\u003e {\n  const match = block.match(new RegExp(`\u003c${tag}\u003e([\\\\s\\\\S]*?)\u003c\\\\/${tag}\u003e`));\n  return decodeEntities(match ? match[1].trim() : \u0027\u0027);\n};\n\nconst parseRss = (xml, limit = 5) =\u003e {\n  const matches = [...xml.matchAll(/\u003citem\u003e([\\s\\S]*?)\u003c\\/item\u003e/g)];\n  return matches\n    .slice(0, limit)\n    .map((match) =\u003e {\n      const block = match[1];\n      return {\n        title: parseTag(block, \u0027title\u0027),\n        link: parseTag(block, \u0027link\u0027),\n        pub_date: parseTag(block, \u0027pubDate\u0027),\n      };\n    })\n    .filter((item) =\u003e item.title \u0026\u0026 item.title !== \u0027Google News\u0027);\n};\n\nconst formatDateMsk = (value) =\u003e new Intl.DateTimeFormat(\u0027en-CA\u0027, {\n  timeZone: \u0027Europe/Moscow\u0027,\n  year: \u0027numeric\u0027,\n  month: \u00272-digit\u0027,\n  day: \u00272-digit\u0027,\n}).format(new Date(value));\n\nconst formatDateTimeMsk = (value) =\u003e new Intl.DateTimeFormat(\u0027ru-RU\u0027, {\n  timeZone: \u0027Europe/Moscow\u0027,\n  day: \u00272-digit\u0027,\n  month: \u00272-digit\u0027,\n  year: \u0027numeric\u0027,\n  hour: \u00272-digit\u0027,\n  minute: \u00272-digit\u0027,\n  hour12: false,\n}).format(new Date(value));\n\nconst tvPayload = {\n  symbols: {\n    tickers: [\u0027ICEEUR:BRN1!\u0027, \u0027OANDA:XAUUSD\u0027, \u0027FX:EURUSD\u0027, \u0027FX:USDJPY\u0027, \u0027BINANCE:BTCUSDT\u0027],\n    query: { types: [] },\n  },\n  columns: [\u0027name\u0027, \u0027description\u0027, \u0027close\u0027, \u0027change\u0027, \u0027change_abs\u0027, \u0027currency\u0027, \u0027Recommend.All\u0027],\n};\n\nconst marketResponse = await loadSource(\n  \u0027TradingView Market Snapshot\u0027,\n  endpoints.tvScan,\n  () =\u003e fetchJson(endpoints.tvScan, {\n    method: \u0027POST\u0027,\n    headers: {\n      \u0027content-type\u0027: \u0027application/json\u0027,\n    },\n    body: JSON.stringify(tvPayload),\n  }),\n  { data: [] },\n);\n\nconst marketRows = Array.isArray(marketResponse.data) ? marketResponse.data : [];\nconst marketMap = {};\nfor (const row of marketRows) {\n  if (!row || !row.s || !Array.isArray(row.d)) continue;\n  marketMap[row.s] = {\n    symbol: row.s,\n    name: row.d[0] ?? null,\n    description: row.d[1] ?? null,\n    price: row.d[2] ?? null,\n    change_pct: row.d[3] ?? null,\n    change_abs: row.d[4] ?? null,\n    currency: row.d[5] ?? null,\n    signal_score: row.d[6] ?? null,\n  };\n}\n\nconst eurusdFallback = await loadSource(\u0027Frankfurter EURUSD\u0027, endpoints.eurusdFallback, () =\u003e fetchJson(endpoints.eurusdFallback), {});\nconst usdjpyFallback = await loadSource(\u0027Frankfurter USDJPY\u0027, endpoints.usdjpyFallback, () =\u003e fetchJson(endpoints.usdjpyFallback), {});\nconst btcStats = await loadSource(\u0027Binance BTC 24h\u0027, endpoints.btcStats, () =\u003e fetchJson(endpoints.btcStats), {});\n\nconst marketSnapshot = {\n  brent: marketMap[\u0027ICEEUR:BRN1!\u0027] || {\n    symbol: \u0027ICEEUR:BRN1!\u0027,\n    description: \u0027Brent Crude Futures\u0027,\n    price: null,\n    change_pct: null,\n    change_abs: null,\n    currency: \u0027USD\u0027,\n    signal_score: null,\n  },\n  gold: marketMap[\u0027OANDA:XAUUSD\u0027] || {\n    symbol: \u0027OANDA:XAUUSD\u0027,\n    description: \u0027Gold Spot\u0027,\n    price: null,\n    change_pct: null,\n    change_abs: null,\n    currency: \u0027USD\u0027,\n    signal_score: null,\n  },\n  eurusd: marketMap[\u0027FX:EURUSD\u0027] || {\n    symbol: \u0027FX:EURUSD\u0027,\n    description: \u0027Euro / U.S. Dollar\u0027,\n    price: null,\n    change_pct: null,\n    change_abs: null,\n    currency: \u0027USD\u0027,\n    signal_score: null,\n  },\n  usdjpy: marketMap[\u0027FX:USDJPY\u0027] || {\n    symbol: \u0027FX:USDJPY\u0027,\n    description: \u0027U.S. Dollar / Japanese Yen\u0027,\n    price: null,\n    change_pct: null,\n    change_abs: null,\n    currency: \u0027JPY\u0027,\n    signal_score: null,\n  },\n  bitcoin: marketMap[\u0027BINANCE:BTCUSDT\u0027] || {\n    symbol: \u0027BINANCE:BTCUSDT\u0027,\n    description: \u0027Bitcoin / TetherUS\u0027,\n    price: null,\n    change_pct: null,\n    change_abs: null,\n    currency: \u0027USDT\u0027,\n    signal_score: null,\n  },\n};\n\nif (marketSnapshot.eurusd.price == null \u0026\u0026 eurusdFallback?.rates?.USD != null) {\n  marketSnapshot.eurusd.price = Number(eurusdFallback.rates.USD);\n  marketSnapshot.eurusd.currency = \u0027USD\u0027;\n}\nif (marketSnapshot.usdjpy.price == null \u0026\u0026 usdjpyFallback?.rates?.JPY != null) {\n  marketSnapshot.usdjpy.price = Number(usdjpyFallback.rates.JPY);\n  marketSnapshot.usdjpy.currency = \u0027JPY\u0027;\n}\nif (marketSnapshot.bitcoin.price == null \u0026\u0026 btcStats?.lastPrice != null) {\n  marketSnapshot.bitcoin.price = Number(btcStats.lastPrice);\n}\nif (marketSnapshot.bitcoin.change_pct == null \u0026\u0026 btcStats?.priceChangePercent != null) {\n  marketSnapshot.bitcoin.change_pct = Number(btcStats.priceChangePercent);\n}\nif (marketSnapshot.bitcoin.change_abs == null \u0026\u0026 btcStats?.priceChange != null) {\n  marketSnapshot.bitcoin.change_abs = Number(btcStats.priceChange);\n}\n\nfor (const [instrumentCode, instrumentData] of Object.entries(marketSnapshot)) {\n  instrumentData.availability_status = instrumentData.price != null ? \u0027available\u0027 : \u0027unavailable\u0027;\n}\nconst availableInstruments = Object.entries(marketSnapshot)\n  .filter(([, item]) =\u003e item \u0026\u0026 item.price != null)\n  .map(([instrumentCode]) =\u003e instrumentCode);\nconst unavailableInstruments = Object.entries(marketSnapshot)\n  .filter(([, item]) =\u003e !item || item.price == null)\n  .map(([instrumentCode]) =\u003e instrumentCode);\n\nconst calendarRaw = await loadSource(\u0027Forex Factory Calendar\u0027, endpoints.calendar, () =\u003e fetchJson(endpoints.calendar), []);\nconst calendarEvents = (Array.isArray(calendarRaw) ? calendarRaw : [])\n  .filter((item) =\u003e {\n    if (!item || !item.date) return false;\n    const impact = String(item.impact || \u0027\u0027);\n    return formatDateMsk(item.date) === init.report_date_msk \u0026\u0026 (impact === \u0027High\u0027 || impact === \u0027Medium\u0027);\n  })\n  .sort((a, b) =\u003e new Date(a.date).getTime() - new Date(b.date).getTime())\n  .slice(0, 8)\n  .map((item) =\u003e ({\n    title: item.title || null,\n    country: item.country || null,\n    impact: item.impact || null,\n    time_msk: item.date ? formatDateTimeMsk(item.date) : null,\n    forecast: item.forecast || null,\n    previous: item.previous || null,\n    actual: item.actual || null,\n  }));\n\nconst newsEntries = await Promise.all(\n  Object.entries(endpoints.news).map(async ([key, url]) =\u003e {\n    const items = await loadSource(`Google News ${key}`, url, async () =\u003e parseRss(await fetchText(url), 5), []);\n    return [key, items];\n  }),\n);\nconst news = Object.fromEntries(newsEntries);\n\nreturn [{\n  json: {\n    ...init,\n    source_summary_json: sourceSummary,\n    market_snapshot: marketSnapshot,\n    availability_summary: {\n      available_instruments: availableInstruments,\n      unavailable_instruments: unavailableInstruments,\n    },\n    calendar_events: calendarEvents,\n    news,\n    btc_exchange_stats: {\n      last_price: btcStats?.lastPrice != null ? Number(btcStats.lastPrice) : null,\n      price_change_pct: btcStats?.priceChangePercent != null ? Number(btcStats.priceChangePercent) : null,\n      price_change_abs: btcStats?.priceChange != null ? Number(btcStats.priceChange) : null,\n      volume: btcStats?.volume != null ? Number(btcStats.volume) : null,\n    },\n  },\n}];"
+                                     }
+                  },
+                  {
+                      "id":  "public-node-06",
+                      "name":  "Build Analyst Prompt",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       1340,
+                                       320
+                                   ],
+                      "parameters":  {
+                                         "mode":  "runOnceForAllItems",
+                                         "jsCode":  "const data = $input.all()[0]?.json ?? {};\n\nconst context = {\n  report_date_msk: data.report_date_msk,\n  generated_at_utc: data.generated_at_utc,\n  generated_at_msk: data.generated_at_msk,\n  triggered_by: data.triggered_by,\n  market_snapshot: data.market_snapshot,\n  availability_summary: data.availability_summary,\n  calendar_events: data.calendar_events,\n  news: data.news,\n  btc_exchange_stats: data.btc_exchange_stats,\n  source_summary: data.source_summary_json,\n};\n\nconst promptText = `РўС‹ РїСЂРѕС„РµСЃСЃРёРѕРЅР°Р»СЊРЅС‹Р№ СЂС‹РЅРѕС‡РЅС‹Р№ Р°РЅР°Р»РёС‚РёРє Trader Copilot.\nРџРѕРґРіРѕС‚РѕРІСЊ РѕРґРёРЅ РіРѕС‚РѕРІС‹Р№ РїРѕСЃС‚ РґР»СЏ Telegram-РєР°РЅР°Р»Р° trader_copilot РЅР° СЂСѓСЃСЃРєРѕРј СЏР·С‹РєРµ.\n\nР–РµСЃС‚РєРёРµ РїСЂР°РІРёР»Р°:\n- РСЃРїРѕР»СЊР·СѓР№ С‚РѕР»СЊРєРѕ РґР°РЅРЅС‹Рµ РёР· JSON РЅРёР¶Рµ.\n- РќРµ РґРѕР±Р°РІР»СЏР№ С†РёС„СЂС‹, С„Р°РєС‚С‹ РёР»Рё СЃРѕР±С‹С‚РёСЏ, РєРѕС‚РѕСЂС‹С… РЅРµС‚ РІ РґР°РЅРЅС‹С….\n- Р•СЃР»Рё Сѓ РёРЅСЃС‚СЂСѓРјРµРЅС‚Р° availability_status = unavailable, РїСЂСЏРјРѕ РЅР°РїРёС€Рё, С‡С‚Рѕ РёРЅСЃС‚СЂСѓРјРµРЅС‚ СЃРµР№С‡Р°СЃ unavailable, Рё РїСЂРѕРґРѕР»Р¶Р°Р№ РѕС‚С‡РµС‚ Р±РµР· РѕС€РёР±РєРё.\n- Р•СЃР»Рё РїРѕ РёРЅСЃС‚СЂСѓРјРµРЅС‚Сѓ РґР°РЅРЅС‹С… РЅРµРґРѕСЃС‚Р°С‚РѕС‡РЅРѕ, РїСЂСЏРјРѕ РЅР°РїРёС€Рё: Р”Р°РЅРЅС‹С… РЅРµРґРѕСЃС‚Р°С‚РѕС‡РЅРѕ РґР»СЏ СѓРІРµСЂРµРЅРЅРѕРіРѕ СЃС†РµРЅР°СЂРёСЏ.\n- Р”Р»СЏ РєР°Р¶РґРѕРіРѕ СЂС‹РЅРєР° СЃРѕР±Р»СЋРґР°Р№ РїСЂРёС‡РёРЅРЅРѕ-СЃР»РµРґСЃС‚РІРµРЅРЅСѓСЋ С†РµРїРѕС‡РєСѓ: Р¤Р°РєС‚ -\u003e РџСЂРёС‡РёРЅР° -\u003e Р’Р»РёСЏРЅРёРµ -\u003e РЎС†РµРЅР°СЂРёР№ -\u003e Р РёСЃРє -\u003e Р’С‹РІРѕРґ.\n- РўРѕРЅ РїСЂРѕС„РµСЃСЃРёРѕРЅР°Р»СЊРЅС‹Р№ Рё РїСЂРёРєР»Р°РґРЅРѕР№, Р±РµР· РІРѕРґС‹.\n- РњР°РєСЃРёРјСѓРј 3600 СЃРёРјРІРѕР»РѕРІ.\n- Р‘РµР· С‚Р°Р±Р»РёС†, Р±РµР· JSON, Р±РµР· РґРёСЃРєР»РµР№РјРµСЂРѕРІ РїСЂРѕ РР.\n\nРЎС‚СЂСѓРєС‚СѓСЂР° РѕС‚РІРµС‚Р°:\nTrader Copilot | Daily Brief | ${data.report_date_msk}\n\nР“Р»Р°РІРЅРѕРµ Р·Р° РїРѕСЃР»РµРґРЅРёРµ СЃСѓС‚РєРё\n- 2-4 РїСѓРЅРєС‚Р°\n\nР’Р°Р¶РЅС‹Рµ СЃРѕР±С‹С‚РёСЏ СЃРµРіРѕРґРЅСЏ\n- СЃРїРёСЃРѕРє СЃРѕР±С‹С‚РёР№ РєР°Р»РµРЅРґР°СЂСЏ РёР»Рё С‡РµСЃС‚РЅРѕРµ СѓРєР°Р·Р°РЅРёРµ, С‡С‚Рѕ Р·РЅР°С‡РёРјС‹С… СЃРѕР±С‹С‚РёР№ РЅРµ РЅР°Р№РґРµРЅРѕ\n\nРќРµС„С‚СЊ\nР¤Р°РєС‚:\nРџСЂРёС‡РёРЅР°:\nР’Р»РёСЏРЅРёРµ:\nРЎС†РµРЅР°СЂРёР№:\nР РёСЃРє:\nР’С‹РІРѕРґ:\n\nР—РѕР»РѕС‚Рѕ\nР¤Р°РєС‚:\nРџСЂРёС‡РёРЅР°:\nР’Р»РёСЏРЅРёРµ:\nРЎС†РµРЅР°СЂРёР№:\nР РёСЃРє:\nР’С‹РІРѕРґ:\n\nEUR/USD\nР¤Р°РєС‚:\nРџСЂРёС‡РёРЅР°:\nР’Р»РёСЏРЅРёРµ:\nРЎС†РµРЅР°СЂРёР№:\nР РёСЃРє:\nР’С‹РІРѕРґ:\n\nUSD/JPY\nР¤Р°РєС‚:\nРџСЂРёС‡РёРЅР°:\nР’Р»РёСЏРЅРёРµ:\nРЎС†РµРЅР°СЂРёР№:\nР РёСЃРє:\nР’С‹РІРѕРґ:\n\nBitcoin\nР¤Р°РєС‚:\nРџСЂРёС‡РёРЅР°:\nР’Р»РёСЏРЅРёРµ:\nРЎС†РµРЅР°СЂРёР№:\nР РёСЃРє:\nР’С‹РІРѕРґ:\n\nР§С‚Рѕ СЃРµРіРѕРґРЅСЏ РІР°Р¶РЅРѕ С‚СЂРµР№РґРµСЂСѓ\n- 2-4 РїСЂР°РєС‚РёС‡РµСЃРєРёС… РїСѓРЅРєС‚Р°\n\nР”Р°РЅРЅС‹Рµ РґР»СЏ Р°РЅР°Р»РёР·Р°:\n${JSON.stringify(context, null, 2)}`;\n\nreturn [{\n  json: {\n    ...data,\n    analysis_context: context,\n    prompt_text: promptText,\n  },\n}];"
+                                     }
+                  },
+                  {
+                      "id":  "public-node-07",
+                      "name":  "Message a model",
+                      "type":  "@n8n/n8n-nodes-langchain.openAi",
+                      "typeVersion":  2.3,
+                      "position":  [
+                                       1620,
+                                       320
+                                   ],
+                      "parameters":  {
+                                         "modelId":  {
+                                                         "__rl":  true,
+                                                         "value":  "gpt-5.4-mini-2026-03-17",
+                                                         "mode":  "list",
+                                                         "cachedResultName":  "GPT-5.4-MINI-2026-03-17"
+                                                     },
+                                         "responses":  {
+                                                           "values":  [
+                                                                          {
+                                                                              "content":  "={{ $json.prompt_text }}"
+                                                                          }
+                                                                      ]
+                                                       },
+                                         "builtInTools":  {
+
+                                                          },
+                                         "options":  {
+
+                                                     }
+                                     },
+                      "credentials":  {
+                                          "openAiApi":  {
+                                                            "id":  "public-openai-credential",
+                                                            "name":  "Public OpenAI Credential"
+                                                        }
+                                      }
+                  },
+                  {
+                      "id":  "public-node-08",
+                      "name":  "Build Report Record",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       1900,
+                                       320
+                                   ],
+                      "parameters":  {
+                                         "mode":  "runOnceForAllItems",
+                                         "jsCode":  "const prior = $node[\u0027Build Analyst Prompt\u0027].json;\nconst current = $input.all()[0]?.json ?? {};\nconst responsePayload = current.output ?? current.response ?? current;\n\nlet analystText = responsePayload?.[0]?.content?.[0]?.text?.trim?.() || responsePayload?.content?.[0]?.text?.trim?.() || \u0027\u0027;\nif (!analystText) {\n  throw new Error(\u0027LLM returned an empty report\u0027);\n}\n\nanalystText = analystText.replace(/\\r/g, \u0027\u0027).trim();\nif (!analystText.startsWith(\u0027Trader Copilot | Daily Brief |\u0027)) {\n  analystText = `Trader Copilot | Daily Brief | ${prior.report_date_msk}\\n\\n${analystText}`;\n}\nif (analystText.length \u003e 3900) {\n  analystText = `${analystText.slice(0, 3890).trim()}\\n\\n[РЎРѕРѕР±С‰РµРЅРёРµ СЃРѕРєСЂР°С‰РµРЅРѕ Р°РІС‚РѕРјР°С‚РёС‡РµСЃРєРё]`;\n}\n\nreturn [{\n  json: {\n    ...prior,\n    model_name: \u0027gpt-5.4-mini-2026-03-17\u0027,\n    analyst_text: analystText,\n    telegram_text: analystText,\n    report_json: {\n      report_date_msk: prior.report_date_msk,\n      generated_at_utc: prior.generated_at_utc,\n      generated_at_msk: prior.generated_at_msk,\n      triggered_by: prior.triggered_by,\n      market_snapshot: prior.market_snapshot,\n      calendar_events: prior.calendar_events,\n      news: prior.news,\n      btc_exchange_stats: prior.btc_exchange_stats,\n      source_summary: prior.source_summary_json,\n    },\n  },\n}];"
+                                     }
+                  },
+                  {
+                      "id":  "public-node-09",
+                      "name":  "Insert Analyst Artifact",
+                      "type":  "n8n-nodes-base.postgres",
+                      "typeVersion":  2.6,
+                      "position":  [
+                                       2180,
+                                       320
+                                   ],
+                      "parameters":  {
+                                         "resource":  "database",
+                                         "operation":  "executeQuery",
+                                         "query":  "INSERT INTO tc_llm_artifacts (\n  run_id,\n  stage,\n  model_name,\n  prompt_text,\n  response_text,\n  metadata_json\n)\nVALUES (\n  $1::uuid,\n  $2::text,\n  $3::text,\n  $4::text,\n  $5::text,\n  $6::jsonb\n)\nRETURNING artifact_id, stage;",
+                                         "options":  {
+                                                         "queryReplacement":  [
+                                                                                  "={{ $node[\"Build Report Record\"].json[\"brief_run_id\"] }}",
+                                                                                  "analyst",
+                                                                                  "={{ $node[\"Build Report Record\"].json[\"model_name\"] }}",
+                                                                                  "={{ $node[\"Build Analyst Prompt\"].json[\"prompt_text\"] }}",
+                                                                                  "={{ $node[\"Build Report Record\"].json[\"analyst_text\"] }}",
+                                                                                  "={{ JSON.stringify({ report_date_msk: $node[\"Build Report Record\"].json[\"report_date_msk\"], triggered_by: $node[\"Build Report Record\"].json[\"triggered_by\"] }) }}"
+                                                                              ]
+                                                     }
+                                     },
+                      "credentials":  {
+                                          "postgres":  {
+                                                           "id":  "public-postgres-credential",
+                                                           "name":  "Public Postgres Credential"
+                                                       }
+                                      }
+                  },
+                  {
+                      "id":  "public-node-10",
+                      "name":  "Insert Draft Report",
+                      "type":  "n8n-nodes-base.postgres",
+                      "typeVersion":  2.6,
+                      "position":  [
+                                       2460,
+                                       320
+                                   ],
+                      "parameters":  {
+                                         "resource":  "database",
+                                         "operation":  "executeQuery",
+                                         "query":  "INSERT INTO tc_reports (\n  run_id,\n  report_date_msk,\n  status,\n  report_json,\n  telegram_text\n)\nVALUES (\n  $1::uuid,\n  $2::date,\n  $3::text,\n  $4::jsonb,\n  $5::text\n)\nRETURNING report_id, report_date_msk, status, telegram_text;",
+                                         "options":  {
+                                                         "queryReplacement":  [
+                                                                                  "={{ $node[\"Build Report Record\"].json[\"brief_run_id\"] }}",
+                                                                                  "={{ $node[\"Build Report Record\"].json[\"report_date_msk\"] }}",
+                                                                                  "draft",
+                                                                                  "={{ JSON.stringify($node[\"Build Report Record\"].json[\"report_json\"]) }}",
+                                                                                  "={{ $node[\"Build Report Record\"].json[\"telegram_text\"] }}"
+                                                                              ]
+                                                     }
+                                     },
+                      "credentials":  {
+                                          "postgres":  {
+                                                           "id":  "public-postgres-credential",
+                                                           "name":  "Public Postgres Credential"
+                                                       }
+                                      }
+                  },
+                  {
+                      "id":  "public-node-11",
+                      "name":  "Send to Telegram",
+                      "type":  "n8n-nodes-base.telegram",
+                      "typeVersion":  1.2,
+                      "position":  [
+                                       2740,
+                                       320
+                                   ],
+                      "parameters":  {
+                                         "chatId":  "REDACTED_CHAT_ID",
+                                         "text":  "={{ $json.telegram_text }}",
+                                         "additionalFields":  {
+                                                                  "appendAttribution":  false
+                                                              }
+                                     },
+                      "credentials":  {
+                                          "telegramApi":  {
+                                                              "id":  "public-telegram-credential",
+                                                              "name":  "Public Telegram Credential"
+                                                          }
+                                      }
+                  },
+                  {
+                      "id":  "public-node-12",
+                      "name":  "Mark Report Published",
+                      "type":  "n8n-nodes-base.postgres",
+                      "typeVersion":  2.6,
+                      "position":  [
+                                       3020,
+                                       320
+                                   ],
+                      "parameters":  {
+                                         "resource":  "database",
+                                         "operation":  "executeQuery",
+                                         "query":  "UPDATE tc_reports\nSET status = \u0027published\u0027\nWHERE report_id = $1::bigint\nRETURNING report_id, status, report_date_msk;",
+                                         "options":  {
+                                                         "queryReplacement":  [
+                                                                                  "={{ $node[\"Insert Draft Report\"].json[\"report_id\"] }}"
+                                                                              ]
+                                                     }
+                                     },
+                      "credentials":  {
+                                          "postgres":  {
+                                                           "id":  "public-postgres-credential",
+                                                           "name":  "Public Postgres Credential"
+                                                       }
+                                      }
+                  },
+                  {
+                      "id":  "public-node-13",
+                      "name":  "Finalize Brief Run",
+                      "type":  "n8n-nodes-base.postgres",
+                      "typeVersion":  2.6,
+                      "position":  [
+                                       3300,
+                                       320
+                                   ],
+                      "parameters":  {
+                                         "resource":  "database",
+                                         "operation":  "executeQuery",
+                                         "query":  "UPDATE tc_pipeline_runs\nSET status = $2::text,\n    finished_at_utc = $3::timestamptz,\n    source_summary_json = $4::jsonb,\n    updated_at_utc = now()\nWHERE run_id = $1::uuid\nRETURNING run_id::text AS run_id, status, finished_at_utc;",
+                                         "options":  {
+                                                         "queryReplacement":  [
+                                                                                  "={{ $node[\"Init Publication\"].json[\"brief_run_id\"] }}",
+                                                                                  "={{ $node[\"Collect Live Data\"].json[\"source_summary_json\"].some(item =\u003e item.status === \"error\") ? \"partial_success\" : \"success\" }}",
+                                                                                  "={{ new Date().toISOString() }}",
+                                                                                  "={{ JSON.stringify($node[\"Collect Live Data\"].json[\"source_summary_json\"]) }}"
+                                                                              ]
+                                                     }
+                                     },
+                      "credentials":  {
+                                          "postgres":  {
+                                                           "id":  "public-postgres-credential",
+                                                           "name":  "Public Postgres Credential"
+                                                       }
+                                      }
+                  }
+              ],
+    "connections":  {
+                        "Schedule Trigger":  {
+                                                 "main":  [
+                                                              [
+                                                                  {
+                                                                      "node":  "Init Publication",
+                                                                      "type":  "main",
+                                                                      "index":  0
+                                                                  }
+                                                              ]
+                                                          ]
+                                             },
+                        "Test Webhook":  {
+                                             "main":  [
+                                                          [
+                                                              {
+                                                                  "node":  "Init Publication",
+                                                                  "type":  "main",
+                                                                  "index":  0
+                                                              }
+                                                          ]
+                                                      ]
+                                         },
+                        "Init Publication":  {
+                                                 "main":  [
+                                                              [
+                                                                  {
+                                                                      "node":  "Insert Brief Run",
+                                                                      "type":  "main",
+                                                                      "index":  0
+                                                                  }
+                                                              ]
+                                                          ]
+                                             },
+                        "Insert Brief Run":  {
+                                                 "main":  [
+                                                              [
+                                                                  {
+                                                                      "node":  "Collect Live Data",
+                                                                      "type":  "main",
+                                                                      "index":  0
+                                                                  }
+                                                              ]
+                                                          ]
+                                             },
+                        "Collect Live Data":  {
+                                                  "main":  [
+                                                               [
+                                                                   {
+                                                                       "node":  "Build Analyst Prompt",
+                                                                       "type":  "main",
+                                                                       "index":  0
+                                                                   }
+                                                               ]
+                                                           ]
+                                              },
+                        "Build Analyst Prompt":  {
+                                                     "main":  [
+                                                                  [
+                                                                      {
+                                                                          "node":  "Message a model",
+                                                                          "type":  "main",
+                                                                          "index":  0
+                                                                      }
+                                                                  ]
+                                                              ]
+                                                 },
+                        "Message a model":  {
+                                                "main":  [
+                                                             [
+                                                                 {
+                                                                     "node":  "Build Report Record",
+                                                                     "type":  "main",
+                                                                     "index":  0
+                                                                 }
+                                                             ]
+                                                         ]
+                                            },
+                        "Build Report Record":  {
+                                                    "main":  [
+                                                                 [
+                                                                     {
+                                                                         "node":  "Insert Analyst Artifact",
+                                                                         "type":  "main",
+                                                                         "index":  0
+                                                                     }
+                                                                 ]
+                                                             ]
+                                                },
+                        "Insert Analyst Artifact":  {
+                                                        "main":  [
+                                                                     [
+                                                                         {
+                                                                             "node":  "Insert Draft Report",
+                                                                             "type":  "main",
+                                                                             "index":  0
+                                                                         }
+                                                                     ]
+                                                                 ]
+                                                    },
+                        "Insert Draft Report":  {
+                                                    "main":  [
+                                                                 [
+                                                                     {
+                                                                         "node":  "Send to Telegram",
+                                                                         "type":  "main",
+                                                                         "index":  0
+                                                                     }
+                                                                 ]
+                                                             ]
+                                                },
+                        "Send to Telegram":  {
+                                                 "main":  [
+                                                              [
+                                                                  {
+                                                                      "node":  "Mark Report Published",
+                                                                      "type":  "main",
+                                                                      "index":  0
+                                                                  }
+                                                              ]
+                                                          ]
+                                             },
+                        "Mark Report Published":  {
+                                                      "main":  [
+                                                                   [
+                                                                       {
+                                                                           "node":  "Finalize Brief Run",
+                                                                           "type":  "main",
+                                                                           "index":  0
+                                                                       }
+                                                                   ]
+                                                               ]
+                                                  }
+                    },
+    "pinData":  {
+
+                },
+    "meta":  null
+}

@@ -1,0 +1,375 @@
+﻿{
+    "id":  "public-workflow-id-collect-sources",
+    "name":  "Trader Copilot - Collect Sources",
+    "active":  true,
+    "settings":  {
+
+                 },
+    "versionId":  "public-version-id-collect-sources",
+    "nodes":  [
+                  {
+                      "id":  "public-node-01",
+                      "name":  "Manual Trigger",
+                      "type":  "n8n-nodes-base.manualTrigger",
+                      "typeVersion":  1,
+                      "position":  [
+                                       260,
+                                       300
+                                   ],
+                      "parameters":  {
+
+                                     }
+                  },
+                  {
+                      "id":  "public-node-02",
+                      "name":  "Test Webhook",
+                      "type":  "n8n-nodes-base.webhook",
+                      "typeVersion":  2.1,
+                      "position":  [
+                                       260,
+                                       460
+                                   ],
+                      "parameters":  {
+                                         "httpMethod":  "GET",
+                                         "path":  "public-trader-copilot-collect-sources",
+                                         "options":  {
+
+                                                     },
+                                         "responseMode":  "lastNode",
+                                         "responseData":  "allEntries"
+                                     },
+                      "webhookId":  "public-webhook-id-collect-sources"
+                  },
+                  {
+                      "id":  "public-node-03",
+                      "name":  "Init Run",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       500,
+                                       300
+                                   ],
+                      "parameters":  {
+                                         "mode":  "runOnceForAllItems",
+                                         "jsCode":  "const input = $input.all()[0]?.json ?? {};\nconst now = new Date();\nconst uuidV4 = () =\u003e \u0027xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx\u0027.replace(/[xy]/g, (char) =\u003e {\n  const rand = Math.floor(Math.random() * 16);\n  const value = char === \u0027x\u0027 ? rand : ((rand \u0026 0x3) | 0x8);\n  return value.toString(16);\n});\nconst runId = uuidV4();\nconst triggeredBy = Object.keys(input).length \u003e 0 ? \u0027webhook\u0027 : \u0027manual\u0027;\nreturn [{\n  json: {\n    run_id: runId,\n    workflow_name: \u0027Trader Copilot - Collect Sources\u0027,\n    triggered_by: triggeredBy,\n    started_at_utc: now.toISOString(),\n  },\n}];"
+                                     }
+                  },
+                  {
+                      "id":  "public-node-04",
+                      "name":  "Insert Run Started",
+                      "type":  "n8n-nodes-base.postgres",
+                      "typeVersion":  2.6,
+                      "position":  [
+                                       760,
+                                       300
+                                   ],
+                      "parameters":  {
+                                         "resource":  "database",
+                                         "operation":  "executeQuery",
+                                         "query":  "INSERT INTO tc_pipeline_runs (\n  run_id,\n  workflow_name,\n  status,\n  triggered_by,\n  started_at_utc,\n  source_summary_json,\n  created_at_utc,\n  updated_at_utc\n)\nVALUES (\n  $1::uuid,\n  $2::text,\n  \u0027running\u0027,\n  $3::text,\n  $4::timestamptz,\n  \u0027[]\u0027::jsonb,\n  now(),\n  now()\n)\nON CONFLICT (run_id) DO UPDATE\nSET workflow_name = EXCLUDED.workflow_name,\n    status = EXCLUDED.status,\n    triggered_by = EXCLUDED.triggered_by,\n    started_at_utc = EXCLUDED.started_at_utc,\n    updated_at_utc = now()\nRETURNING run_id, workflow_name, status, triggered_by, started_at_utc;",
+                                         "options":  {
+                                                         "queryReplacement":  [
+                                                                                  "={{ $json.run_id }}",
+                                                                                  "={{ $json.workflow_name }}",
+                                                                                  "={{ $json.triggered_by }}",
+                                                                                  "={{ $json.started_at_utc }}"
+                                                                              ]
+                                                     }
+                                     },
+                      "credentials":  {
+                                          "postgres":  {
+                                                           "id":  "public-postgres-credential",
+                                                           "name":  "Public Postgres Credential"
+                                                       }
+                                      }
+                  },
+                  {
+                      "id":  "public-node-05",
+                      "name":  "Collect Sources",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       1040,
+                                       300
+                                   ],
+                      "parameters":  {
+                                         "mode":  "runOnceForAllItems",
+                                         "jsCode":  "const input = $input.all()[0]?.json ?? {};\nconst runId = input.run_id;\nconst startedAt = input.started_at_utc;\nconst sources = [\n  {\n    source_name: \u0027FRED\u0027,\n    endpoint: \u0027https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFF\u0027,\n  },\n  {\n    source_name: \u0027Binance\u0027,\n    endpoint: \u0027https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT\u0027,\n  },\n  {\n    source_name: \u0027Coinbase\u0027,\n    endpoint: \u0027https://api.exchange.coinbase.com/products/BTC-USD/ticker\u0027,\n  },\n  {\n    source_name: \u0027GDELT\u0027,\n    endpoint: \u0027https://api.gdeltproject.org/api/v2/doc/doc?query=(bitcoin%20OR%20gold%20OR%20Brent%20OR%20EURUSD%20OR%20USDJPY)\u0026mode=artlist\u0026maxrecords=5\u0026format=json\u0026sort=datedesc\u0027,\n  },\n];\n\nconst pseudoSha256Hex = (text) =\u003e {\n  const inputText = String(text ?? \u0027\u0027);\n  let h1 = 0x811c9dc5;\n  let h2 = 0x01000193;\n  let h3 = 0x9e3779b1;\n  let h4 = 0x85ebca77;\n  for (let i = 0; i \u003c inputText.length; i += 1) {\n    const code = inputText.charCodeAt(i);\n    h1 = Math.imul(h1 ^ code, 0x01000193) \u003e\u003e\u003e 0;\n    h2 = Math.imul(h2 ^ code, 0x27d4eb2d) \u003e\u003e\u003e 0;\n    h3 = Math.imul(h3 ^ code, 0x165667b1) \u003e\u003e\u003e 0;\n    h4 = Math.imul(h4 ^ code, 0x85ebca6b) \u003e\u003e\u003e 0;\n  }\n  const part = (value) =\u003e value.toString(16).padStart(8, \u00270\u0027);\n  return `${part(h1)}${part(h2)}${part(h3)}${part(h4)}${part(h1 ^ h3)}${part(h2 ^ h4)}${part((h1 + h4) \u003e\u003e\u003e 0)}${part((h2 + h3) \u003e\u003e\u003e 0)}`;\n};\n\nconst parseCsvLatest = (csvText) =\u003e {\n  const lines = csvText.trim().split(/\\r?\\n/).filter(Boolean);\n  const dataLines = lines.slice(1);\n  for (let i = dataLines.length - 1; i \u003e= 0; i -= 1) {\n    const [date, value] = dataLines[i].split(\u0027,\u0027);\n    if (value \u0026\u0026 value !== \u0027.\u0027) {\n      return {\n        observation_date: date,\n        value: Number(value),\n      };\n    }\n  }\n  throw new Error(\u0027No valid FRED observation found\u0027);\n};\n\nconst rawItems = [];\nconst normalizedFacts = [];\nconst sourceStatus = [];\n\nfor (const source of sources) {\n  const requestedAt = new Date().toISOString();\n  try {\n    const response = await fetch(source.endpoint, {\n      headers: {\n        \u0027User-Agent\u0027: \u0027Trader-Copilot/1.0\u0027,\n        \u0027Accept\u0027: source.source_name === \u0027FRED\u0027 ? \u0027text/csv,*/*\u0027 : \u0027application/json,*/*\u0027,\n      },\n    });\n\n    const fetchedAt = new Date().toISOString();\n    const rawText = await response.text();\n    const checksum = pseudoSha256Hex(rawText);\n\n    if (!response.ok) {\n      throw new Error(`HTTP ${response.status}: ${rawText.slice(0, 500)}`);\n    }\n\n    let payloadJson = null;\n    let payloadText = null;\n    let metadataJson = {};\n\n    if (source.source_name === \u0027FRED\u0027) {\n      payloadText = rawText;\n      const latest = parseCsvLatest(rawText);\n      metadataJson = {\n        series_id: \u0027DFF\u0027,\n        observation_date: latest.observation_date,\n      };\n      normalizedFacts.push({\n        run_id: runId,\n        source_name: \u0027FRED\u0027,\n        instrument_code: null,\n        fact_type: \u0027macro_series_latest\u0027,\n        fact_key: \u0027DFF\u0027,\n        fact_value_text: String(latest.value),\n        fact_value_num: latest.value,\n        event_time_utc: `${latest.observation_date}T00:00:00Z`,\n        metadata_json: {\n          series_id: \u0027DFF\u0027,\n          observation_date: latest.observation_date,\n        },\n      });\n    } else if (source.source_name === \u0027Binance\u0027) {\n      payloadJson = JSON.parse(rawText);\n      metadataJson = {\n        symbol: payloadJson.symbol,\n        price_change_percent: Number(payloadJson.priceChangePercent),\n        close_time: payloadJson.closeTime,\n      };\n      normalizedFacts.push({\n        run_id: runId,\n        source_name: \u0027Binance\u0027,\n        instrument_code: \u0027BTCUSDT\u0027,\n        fact_type: \u0027price_snapshot\u0027,\n        fact_key: \u0027lastPrice\u0027,\n        fact_value_text: payloadJson.lastPrice,\n        fact_value_num: Number(payloadJson.lastPrice),\n        event_time_utc: new Date(payloadJson.closeTime || fetchedAt).toISOString(),\n        metadata_json: {\n          symbol: payloadJson.symbol,\n          price_change_percent: Number(payloadJson.priceChangePercent),\n          volume: payloadJson.volume,\n        },\n      });\n    } else if (source.source_name === \u0027Coinbase\u0027) {\n      payloadJson = JSON.parse(rawText);\n      metadataJson = {\n        product_id: \u0027BTC-USD\u0027,\n        bid: Number(payloadJson.bid),\n        ask: Number(payloadJson.ask),\n      };\n      normalizedFacts.push({\n        run_id: runId,\n        source_name: \u0027Coinbase\u0027,\n        instrument_code: \u0027BTCUSD\u0027,\n        fact_type: \u0027price_snapshot\u0027,\n        fact_key: \u0027price\u0027,\n        fact_value_text: payloadJson.price,\n        fact_value_num: Number(payloadJson.price),\n        event_time_utc: payloadJson.time || fetchedAt,\n        metadata_json: {\n          product_id: \u0027BTC-USD\u0027,\n          bid: Number(payloadJson.bid),\n          ask: Number(payloadJson.ask),\n          volume: payloadJson.volume,\n        },\n      });\n    } else if (source.source_name === \u0027GDELT\u0027) {\n      payloadJson = JSON.parse(rawText);\n      const articles = Array.isArray(payloadJson.articles) ? payloadJson.articles : [];\n      metadataJson = {\n        article_count: articles.length,\n        top_titles: articles.slice(0, 3).map((article) =\u003e article.title),\n      };\n      normalizedFacts.push({\n        run_id: runId,\n        source_name: \u0027GDELT\u0027,\n        instrument_code: null,\n        fact_type: \u0027news_article_count\u0027,\n        fact_key: \u0027market_articles_last_pull\u0027,\n        fact_value_text: String(articles.length),\n        fact_value_num: articles.length,\n        event_time_utc: fetchedAt,\n        metadata_json: metadataJson,\n      });\n    }\n\n    rawItems.push({\n      run_id: runId,\n      source_name: source.source_name,\n      endpoint: source.endpoint,\n      requested_at_utc: requestedAt,\n      fetched_at_utc: fetchedAt,\n      http_status: response.status,\n      status: \u0027success\u0027,\n      error_message: null,\n      payload_json: payloadJson,\n      payload_text: payloadText,\n      checksum_sha256: checksum,\n      metadata_json: metadataJson,\n    });\n\n    sourceStatus.push({\n      source_name: source.source_name,\n      status: \u0027success\u0027,\n      http_status: response.status,\n      fetched_at_utc: fetchedAt,\n    });\n  } catch (error) {\n    const fetchedAt = new Date().toISOString();\n    const errorMessage = error instanceof Error ? error.message : String(error);\n    const checksum = pseudoSha256Hex(errorMessage);\n\n    rawItems.push({\n      run_id: runId,\n      source_name: source.source_name,\n      endpoint: source.endpoint,\n      requested_at_utc: requestedAt,\n      fetched_at_utc: fetchedAt,\n      http_status: null,\n      status: \u0027error\u0027,\n      error_message: errorMessage,\n      payload_json: null,\n      payload_text: errorMessage,\n      checksum_sha256: checksum,\n      metadata_json: {\n        error: true,\n      },\n    });\n\n    sourceStatus.push({\n      source_name: source.source_name,\n      status: \u0027error\u0027,\n      http_status: null,\n      fetched_at_utc: fetchedAt,\n      error_message: errorMessage,\n    });\n  }\n}\n\nconst successCount = sourceStatus.filter((item) =\u003e item.status === \u0027success\u0027).length;\nconst finishedAt = new Date().toISOString();\nlet overallStatus = \u0027failed\u0027;\nif (successCount === sourceStatus.length) {\n  overallStatus = \u0027success\u0027;\n} else if (successCount \u003e 0) {\n  overallStatus = \u0027partial_success\u0027;\n}\n\nconst errorSummary = sourceStatus\n  .filter((item) =\u003e item.status === \u0027error\u0027)\n  .map((item) =\u003e `${item.source_name}: ${item.error_message}`)\n  .join(\u0027 | \u0027);\n\nreturn [{\n  json: {\n    run_id: runId,\n    workflow_name: \u0027Trader Copilot - Collect Sources\u0027,\n    triggered_by: input.triggered_by || \u0027manual\u0027,\n    started_at_utc: startedAt,\n    finished_at_utc: finishedAt,\n    overall_status: overallStatus,\n    error_summary: errorSummary,\n    source_status: sourceStatus,\n    raw_items: rawItems,\n    normalized_facts: normalizedFacts,\n  },\n}];"
+                                     }
+                  },
+                  {
+                      "id":  "public-node-06",
+                      "name":  "Insert Raw Batch",
+                      "type":  "n8n-nodes-base.postgres",
+                      "typeVersion":  2.6,
+                      "position":  [
+                                       1300,
+                                       300
+                                   ],
+                      "parameters":  {
+                                         "resource":  "database",
+                                         "operation":  "executeQuery",
+                                         "query":  "WITH src AS (\n  SELECT jsonb_array_elements($2::jsonb) AS item\n), ins AS (\n  INSERT INTO tc_raw_items (\n    run_id,\n    source_name,\n    endpoint,\n    requested_at_utc,\n    fetched_at_utc,\n    http_status,\n    status,\n    error_message,\n    payload_json,\n    payload_text,\n    checksum_sha256,\n    metadata_json\n  )\n  SELECT\n    $1::uuid,\n    item-\u003e\u003e\u0027source_name\u0027,\n    item-\u003e\u003e\u0027endpoint\u0027,\n    (item-\u003e\u003e\u0027requested_at_utc\u0027)::timestamptz,\n    (item-\u003e\u003e\u0027fetched_at_utc\u0027)::timestamptz,\n    NULLIF(item-\u003e\u003e\u0027http_status\u0027, \u0027\u0027)::integer,\n    item-\u003e\u003e\u0027status\u0027,\n    NULLIF(item-\u003e\u003e\u0027error_message\u0027, \u0027\u0027),\n    item-\u003e\u0027payload_json\u0027,\n    NULLIF(item-\u003e\u003e\u0027payload_text\u0027, \u0027\u0027),\n    item-\u003e\u003e\u0027checksum_sha256\u0027,\n    COALESCE(item-\u003e\u0027metadata_json\u0027, \u0027{}\u0027::jsonb)\n  FROM src\n  RETURNING 1\n)\nSELECT\n  $1::uuid AS run_id,\n  $3::jsonb AS normalized_facts,\n  $4::timestamptz AS finished_at_utc,\n  $5::text AS overall_status,\n  $6::text AS error_summary,\n  $7::jsonb AS source_status,\n  count(*)::int AS inserted_raw_count\nFROM ins;",
+                                         "options":  {
+                                                         "queryReplacement":  [
+                                                                                  "={{ $json.run_id }}",
+                                                                                  "={{ JSON.stringify($json.raw_items) }}",
+                                                                                  "={{ JSON.stringify($json.normalized_facts) }}",
+                                                                                  "={{ $json.finished_at_utc }}",
+                                                                                  "={{ $json.overall_status }}",
+                                                                                  "={{ $json.error_summary || \u0027\u0027 }}",
+                                                                                  "={{ JSON.stringify($json.source_status) }}"
+                                                                              ]
+                                                     }
+                                     },
+                      "credentials":  {
+                                          "postgres":  {
+                                                           "id":  "public-postgres-credential",
+                                                           "name":  "Public Postgres Credential"
+                                                       }
+                                      }
+                  },
+                  {
+                      "id":  "public-node-07",
+                      "name":  "Insert Facts Batch",
+                      "type":  "n8n-nodes-base.postgres",
+                      "typeVersion":  2.6,
+                      "position":  [
+                                       1560,
+                                       300
+                                   ],
+                      "parameters":  {
+                                         "resource":  "database",
+                                         "operation":  "executeQuery",
+                                         "query":  "WITH src AS (\n  SELECT jsonb_array_elements($2::jsonb) AS item\n), ins AS (\n  INSERT INTO tc_normalized_facts (\n    run_id,\n    source_name,\n    instrument_code,\n    fact_type,\n    fact_key,\n    fact_value_text,\n    fact_value_num,\n    event_time_utc,\n    metadata_json\n  )\n  SELECT\n    $1::uuid,\n    item-\u003e\u003e\u0027source_name\u0027,\n    NULLIF(item-\u003e\u003e\u0027instrument_code\u0027, \u0027\u0027),\n    item-\u003e\u003e\u0027fact_type\u0027,\n    item-\u003e\u003e\u0027fact_key\u0027,\n    NULLIF(item-\u003e\u003e\u0027fact_value_text\u0027, \u0027\u0027),\n    NULLIF(item-\u003e\u003e\u0027fact_value_num\u0027, \u0027\u0027)::numeric,\n    NULLIF(item-\u003e\u003e\u0027event_time_utc\u0027, \u0027\u0027)::timestamptz,\n    COALESCE(item-\u003e\u0027metadata_json\u0027, \u0027{}\u0027::jsonb)\n  FROM src\n  RETURNING 1\n)\nSELECT\n  $1::uuid AS run_id,\n  $3::timestamptz AS finished_at_utc,\n  $4::text AS overall_status,\n  $5::text AS error_summary,\n  $6::jsonb AS source_status,\n  count(*)::int AS inserted_fact_count\nFROM ins;",
+                                         "options":  {
+                                                         "queryReplacement":  [
+                                                                                  "={{ $json.run_id }}",
+                                                                                  "={{ JSON.stringify($json.normalized_facts) }}",
+                                                                                  "={{ $json.finished_at_utc }}",
+                                                                                  "={{ $json.overall_status }}",
+                                                                                  "={{ $json.error_summary || \u0027\u0027 }}",
+                                                                                  "={{ JSON.stringify($json.source_status) }}"
+                                                                              ]
+                                                     }
+                                     },
+                      "credentials":  {
+                                          "postgres":  {
+                                                           "id":  "public-postgres-credential",
+                                                           "name":  "Public Postgres Credential"
+                                                       }
+                                      }
+                  },
+                  {
+                      "id":  "public-node-08",
+                      "name":  "Finalize Run",
+                      "type":  "n8n-nodes-base.postgres",
+                      "typeVersion":  2.6,
+                      "position":  [
+                                       1820,
+                                       300
+                                   ],
+                      "parameters":  {
+                                         "resource":  "database",
+                                         "operation":  "executeQuery",
+                                         "query":  "UPDATE tc_pipeline_runs\nSET status = $3::text,\n    finished_at_utc = $2::timestamptz,\n    error_message = NULLIF($4::text, \u0027\u0027),\n    source_summary_json = $5::jsonb,\n    updated_at_utc = now()\nWHERE run_id = $1::uuid\nRETURNING run_id, status, started_at_utc, finished_at_utc, source_summary_json;",
+                                         "options":  {
+                                                         "queryReplacement":  [
+                                                                                  "={{ $json.run_id }}",
+                                                                                  "={{ $json.finished_at_utc }}",
+                                                                                  "={{ $json.overall_status }}",
+                                                                                  "={{ $json.error_summary || \u0027\u0027 }}",
+                                                                                  "={{ JSON.stringify($json.source_status) }}"
+                                                                              ]
+                                                     }
+                                     },
+                      "credentials":  {
+                                          "postgres":  {
+                                                           "id":  "public-postgres-credential",
+                                                           "name":  "Public Postgres Credential"
+                                                       }
+                                      }
+                  },
+                  {
+                      "id":  "public-node-09",
+                      "name":  "Load Run Counts",
+                      "type":  "n8n-nodes-base.postgres",
+                      "typeVersion":  2.6,
+                      "position":  [
+                                       2080,
+                                       300
+                                   ],
+                      "parameters":  {
+                                         "resource":  "database",
+                                         "operation":  "executeQuery",
+                                         "query":  "SELECT\n  $1::uuid AS run_id,\n  $2::text AS status,\n  $3::timestamptz AS finished_at_utc,\n  COALESCE((SELECT count(1) FROM tc_raw_items WHERE run_id = $1::uuid), 0)::int AS raw_count,\n  COALESCE((SELECT count(1) FROM tc_normalized_facts WHERE run_id = $1::uuid), 0)::int AS fact_count;",
+                                         "options":  {
+                                                         "queryReplacement":  [
+                                                                                  "={{ $json.run_id }}",
+                                                                                  "={{ $json.status }}",
+                                                                                  "={{ $json.finished_at_utc }}"
+                                                                              ]
+                                                     }
+                                     },
+                      "credentials":  {
+                                          "postgres":  {
+                                                           "id":  "public-postgres-credential",
+                                                           "name":  "Public Postgres Credential"
+                                                       }
+                                      }
+                  },
+                  {
+                      "id":  "public-node-10",
+                      "name":  "Build Telegram Message",
+                      "type":  "n8n-nodes-base.code",
+                      "typeVersion":  2,
+                      "position":  [
+                                       2340,
+                                       300
+                                   ],
+                      "parameters":  {
+                                         "mode":  "runOnceForAllItems",
+                                         "jsCode":  "const row = $input.all()[0]?.json ?? {};\nconst finishedAt = row.finished_at_utc ? new Date(row.finished_at_utc) : new Date();\nconst mskDateTime = new Intl.DateTimeFormat(\u0027ru-RU\u0027, {\n  timeZone: \u0027Europe/Moscow\u0027,\n  year: \u0027numeric\u0027,\n  month: \u00272-digit\u0027,\n  day: \u00272-digit\u0027,\n  hour: \u00272-digit\u0027,\n  minute: \u00272-digit\u0027,\n  second: \u00272-digit\u0027,\n  hour12: false,\n}).format(finishedAt);\nconst rawCount = Number(row.raw_count || 0);\nconst factCount = Number(row.fact_count || 0);\nconst totalCount = rawCount + factCount;\nconst telegramText = [\n  \u0027Trader Copilot test\u0027,\n  `Р”Р°С‚Р° Рё РІСЂРµРјСЏ: ${mskDateTime} MSK`,\n\n  `РљРѕР»РёС‡РµСЃС‚РІРѕ СЃРѕР±СЂР°РЅРЅС‹С… Р·Р°РїРёСЃРµР№: ${totalCount} (raw=${rawCount}, facts=${factCount})`,\n].join(\u0027\\n\u0027);\nreturn [{\n  json: {\n    ...row,\n    telegram_text: telegramText,\n  },\n}];"
+                                     }
+                  },
+                  {
+                      "id":  "public-node-11",
+                      "name":  "Send to Telegram",
+                      "type":  "n8n-nodes-base.telegram",
+                      "typeVersion":  1.2,
+                      "position":  [
+                                       2600,
+                                       300
+                                   ],
+                      "parameters":  {
+                                         "chatId":  "REDACTED_CHAT_ID",
+                                         "text":  "={{ $json.telegram_text }}",
+                                         "additionalFields":  {
+                                                                  "appendAttribution":  false
+                                                              }
+                                     },
+                      "credentials":  {
+                                          "telegramApi":  {
+                                                              "id":  "public-telegram-credential",
+                                                              "name":  "Public Telegram Credential"
+                                                          }
+                                      }
+                  }
+              ],
+    "connections":  {
+                        "Manual Trigger":  {
+                                               "main":  [
+                                                            [
+                                                                {
+                                                                    "node":  "Init Run",
+                                                                    "type":  "main",
+                                                                    "index":  0
+                                                                }
+                                                            ]
+                                                        ]
+                                           },
+                        "Test Webhook":  {
+                                             "main":  [
+                                                          [
+                                                              {
+                                                                  "node":  "Init Run",
+                                                                  "type":  "main",
+                                                                  "index":  0
+                                                              }
+                                                          ]
+                                                      ]
+                                         },
+                        "Init Run":  {
+                                         "main":  [
+                                                      [
+                                                          {
+                                                              "node":  "Insert Run Started",
+                                                              "type":  "main",
+                                                              "index":  0
+                                                          }
+                                                      ]
+                                                  ]
+                                     },
+                        "Insert Run Started":  {
+                                                   "main":  [
+                                                                [
+                                                                    {
+                                                                        "node":  "Collect Sources",
+                                                                        "type":  "main",
+                                                                        "index":  0
+                                                                    }
+                                                                ]
+                                                            ]
+                                               },
+                        "Collect Sources":  {
+                                                "main":  [
+                                                             [
+                                                                 {
+                                                                     "node":  "Insert Raw Batch",
+                                                                     "type":  "main",
+                                                                     "index":  0
+                                                                 }
+                                                             ]
+                                                         ]
+                                            },
+                        "Insert Raw Batch":  {
+                                                 "main":  [
+                                                              [
+                                                                  {
+                                                                      "node":  "Insert Facts Batch",
+                                                                      "type":  "main",
+                                                                      "index":  0
+                                                                  }
+                                                              ]
+                                                          ]
+                                             },
+                        "Insert Facts Batch":  {
+                                                   "main":  [
+                                                                [
+                                                                    {
+                                                                        "node":  "Finalize Run",
+                                                                        "type":  "main",
+                                                                        "index":  0
+                                                                    }
+                                                                ]
+                                                            ]
+                                               },
+                        "Finalize Run":  {
+                                             "main":  [
+                                                          [
+                                                              {
+                                                                  "node":  "Load Run Counts",
+                                                                  "type":  "main",
+                                                                  "index":  0
+                                                              }
+                                                          ]
+                                                      ]
+                                         },
+                        "Load Run Counts":  {
+                                                "main":  [
+                                                             [
+                                                                 {
+                                                                     "node":  "Build Telegram Message",
+                                                                     "type":  "main",
+                                                                     "index":  0
+                                                                 }
+                                                             ]
+                                                         ]
+                                            },
+                        "Build Telegram Message":  {
+                                                       "main":  [
+                                                                    [
+                                                                        {
+                                                                            "node":  "Send to Telegram",
+                                                                            "type":  "main",
+                                                                            "index":  0
+                                                                        }
+                                                                    ]
+                                                                ]
+                                                   }
+                    },
+    "pinData":  {
+
+                },
+    "meta":  null
+}
