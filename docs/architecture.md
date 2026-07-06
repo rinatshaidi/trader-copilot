@@ -1,132 +1,123 @@
+[Back to main README](../README.md) | [Docs Guide](README.md) | [Deployment](deployment.md) | [Security](security.md) | [Roadmap](project-roadmap.md)
+
 # Trader Copilot Architecture
 
 ## Scope
 
-This document describes the architecture that is directly confirmed by the public-safe artifacts in this repository:
+This document uses only what is confirmed by the public-safe artifacts in this repository:
 
 - `n8n/trader-copilot-collect-sources.workflow.json`
 - `n8n/trader-copilot-daily-brief.workflow.json`
 - `db/sprint2_mvp_tables.sql`
 
-Where this document makes an inference, it is limited to what those artifacts clearly imply.
-
-## Confirmed Components
-
-- `n8n` orchestrates both workflows.
-- PostgreSQL stores pipeline runs, raw source payloads, normalized facts, LLM artifacts, and report records.
-- Telegram is the confirmed delivery channel.
-- An OpenAI model node is used inside the Daily Brief workflow.
-- External HTTP sources provide market, macro, calendar, and news data.
-
-## System Diagram
+## System In One View
 
 ```mermaid
 flowchart LR
-    A["Manual Trigger or Test Webhook"] --> B["Collect Sources Workflow"]
-    S["Schedule Trigger or Test Webhook"] --> D["Daily Brief Workflow"]
-
-    B --> E["External Sources: FRED, Binance, Coinbase, GDELT"]
-    E --> F["Collect and Normalize"]
-    F --> G["PostgreSQL: tc_pipeline_runs"]
-    F --> H["PostgreSQL: tc_raw_items"]
-    F --> I["PostgreSQL: tc_normalized_facts"]
-    B --> J["Telegram Summary Message"]
-
-    D --> K["External Sources: TradingView, Frankfurter, Binance, Forex Factory, Google News"]
-    K --> L["Market Snapshot and Event Context"]
-    L --> M["Build Analyst Prompt"]
-    M --> N["OpenAI Model Node"]
-    N --> O["Build Report Record"]
-    O --> P["PostgreSQL: tc_llm_artifacts"]
-    O --> Q["PostgreSQL: tc_reports"]
-    O --> R["Telegram Daily Brief"]
-    O --> G
+    A[Collect Sources workflow] --> B[Public sources: FRED, Binance, Coinbase, GDELT]
+    B --> C[(PostgreSQL)]
+    D[Daily Brief workflow] --> E[Public sources: TradingView, Frankfurter, Forex Factory, Google News, Binance]
+    E --> D
+    C --> D
+    D --> F[OpenAI model node]
+    F --> G[(tc_llm_artifacts)]
+    D --> H[(tc_reports)]
+    H --> I[Telegram]
 ```
+
+Text version:
+
+1. `Collect Sources` pulls market and macro data and writes it to PostgreSQL.
+2. `Daily Brief` builds a daily report from live inputs.
+3. The LLM output is stored, not only sent.
+4. Telegram is the final delivery step.
+
+## Main Components
+
+- `n8n` runs both workflows.
+- PostgreSQL stores runs, raw items, normalized facts, LLM artifacts, and reports.
+- An OpenAI model node is used in the Daily Brief workflow.
+- Telegram is the confirmed output channel.
+- Public HTTP sources provide the external data.
 
 ## Workflow 1: Collect Sources
 
-The `Trader Copilot - Collect Sources` workflow contains these confirmed stages:
+Confirmed stages:
 
-1. manual or webhook-based start;
-2. run initialization;
-3. insertion of a run-started record into PostgreSQL;
-4. collection of source data from real external endpoints;
-5. insertion of raw source records into `tc_raw_items`;
-6. insertion of normalized facts into `tc_normalized_facts`;
-7. finalization of the pipeline run in `tc_pipeline_runs`;
-8. loading of run counts;
-9. building and sending a Telegram summary.
+1. start from manual trigger or test webhook;
+2. create a run record;
+3. collect source data;
+4. insert raw payloads into `tc_raw_items`;
+5. insert normalized facts into `tc_normalized_facts`;
+6. finalize the run in `tc_pipeline_runs`;
+7. send a short Telegram summary.
 
-What this means architecturally:
+Why it matters:
 
-- the workflow is not only a fetch job;
-- it records both operational metadata and business data;
-- it separates raw evidence from normalized interpretation;
-- it supports partial success instead of a binary success/failure model.
+- the workflow stores both evidence and structured data;
+- it tracks run status, not only business output;
+- it supports `success`, `partial_success`, and `failed` states.
 
 ## Workflow 2: Daily Brief
 
-The `Trader Copilot - Daily Brief` workflow contains these confirmed stages:
+Confirmed stages:
 
-1. scheduled or webhook-based trigger;
-2. publication run initialization;
-3. insertion of a pipeline run into PostgreSQL;
-4. collection of market, calendar, and news context;
-5. construction of an analyst prompt;
-6. LLM generation through an OpenAI model node;
-7. construction of a report record;
-8. insertion of an analyst artifact into `tc_llm_artifacts`;
-9. insertion of a draft report into `tc_reports`;
-10. Telegram delivery;
-11. report publication update;
-12. run finalization.
+1. start from schedule or test webhook;
+2. create a publication run;
+3. collect live market, news, and calendar context;
+4. build the analyst prompt;
+5. generate the report with the OpenAI node;
+6. store the prompt and output in `tc_llm_artifacts`;
+7. store the report in `tc_reports`;
+8. send the final brief to Telegram;
+9. mark the run as finished.
 
-What this means architecturally:
+Why it matters:
 
-- the LLM sits in the middle of a larger controlled pipeline rather than acting as a standalone chatbot;
-- report generation is tied to persisted structured inputs;
-- the delivery channel is downstream from storage, which improves traceability;
-- the workflow treats publication as a state transition, not just a send action.
+- the LLM is part of a controlled pipeline;
+- the project stores output for later review;
+- delivery happens after storage, which is safer and easier to track.
 
-## Data Model Responsibilities
+## Reliability Choice: Partial Data
 
-The SQL schema shows clear separation of concerns:
+One confirmed design choice is especially important.
 
-- `tc_pipeline_runs`: workflow-level run tracking and status management;
-- `tc_raw_items`: source-level raw payload retention and fetch metadata;
-- `tc_normalized_facts`: reusable structured facts extracted from sources;
-- `tc_llm_artifacts`: prompts, model outputs, and generation metadata;
-- `tc_reports`: final report payloads and Telegram-oriented output text.
+The Daily Brief does not stop just because one or more instruments are missing.
 
-This is a strong design choice for an automation portfolio because it shows observability and reproducibility, not only output generation.
+Instead, the workflow:
 
-## Confirmed Design Decisions
+- marks instruments as `available` or `unavailable`;
+- passes `availability_status` and `availability_summary` into the prompt;
+- lets the report continue with clear missing-data language.
 
-The public-safe artifacts confirm these design decisions:
+This is a good example of practical automation engineering.
 
-- partial-data tolerance is built into the Daily Brief workflow;
-- instrument-level availability is made explicit before generation;
-- the prompt tells the model to stay inside provided data and to avoid inventing missing facts;
-- pipeline status supports `running`, `success`, `partial_success`, and `failed`;
-- report generation, storage, and delivery are modeled as distinct steps.
+## Database Role
 
-## Architectural Strengths
+The SQL schema shows a clear split of responsibilities:
 
-Based on the current artifacts, the strongest qualities of the project are:
+- `tc_pipeline_runs` - run status and timestamps
+- `tc_raw_items` - raw source payloads
+- `tc_normalized_facts` - cleaned facts for reuse
+- `tc_llm_artifacts` - prompts and generated output
+- `tc_reports` - final report records
 
-- clear separation between ingestion, normalization, generation, and delivery;
-- durable storage of both source evidence and generated artifacts;
-- resilience when some live data is missing;
-- a delivery path that is useful to an end user, not just to developers.
+## Why This Architecture Is Strong
 
-## Current Boundaries
+- It separates ingestion, storage, generation, and delivery.
+- It keeps an audit trail.
+- It does not depend on one big black-box prompt.
+- It handles partial data in a practical way.
+- It is useful for both operators and end readers.
 
-This public-safe repository does not currently document or include:
+## Public Limits
 
-- production credential values;
+This repository does not include:
+
+- live credentials;
 - infrastructure provisioning scripts;
-- container definitions;
-- CI/CD pipelines;
-- runtime dashboards or alerting configuration.
+- Docker or CI/CD files;
+- runtime dashboards;
+- internal environment details.
 
-Those omissions are intentional for the current publication scope.
+That limit is intentional for the public version.

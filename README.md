@@ -1,53 +1,81 @@
 # Trader Copilot
 
-Trader Copilot is an AI automation project that collects market data from multiple external sources, stores raw and normalized artifacts in PostgreSQL, generates a daily market brief with an LLM, and delivers the final result to Telegram.
+Trader Copilot is an AI automation project for market data collection and daily brief delivery.
 
-This repository is a public-safe portfolio version of the project. It is built from real workflow exports and the real Sprint 2 SQL schema, while historical project folders remain separate and read-only.
+It collects data from public sources, stores raw and structured records in PostgreSQL, builds a daily market brief with an LLM, and sends the final text to Telegram.
+
+This public repository is a safe portfolio version of the project. It is small on purpose. It includes only real project artifacts that were reviewed for public release.
+
+## Quick Facts
+
+- Focus: AI automation for market data and daily reporting
+- Main tools: `n8n`, `PostgreSQL`, `OpenAI`, `Telegram`
+- Public repo includes: sanitized workflows, real SQL schema, focused docs
+- Public repo excludes: secrets, live infrastructure details, raw runtime data
 
 ## Why This Project Matters
 
-Based on the confirmed workflows and schema included here, Trader Copilot is not just an AI text-generation demo. It is an end-to-end automation pipeline with four business-relevant goals:
+This project is more than a prompt demo.
 
-- reduce manual market monitoring;
-- consolidate fragmented data sources into one repeatable workflow;
-- preserve an auditable trail of runs, source pulls, artifacts, and reports;
-- turn structured inputs into a Telegram-ready daily brief.
+It shows a full automation flow:
 
-For employers and clients, the stronger signal is the system design behind the output: orchestration, data normalization, persistence, resilience to partial data, and controlled AI-assisted report generation.
+- data collection from several public sources;
+- raw and normalized storage in PostgreSQL;
+- LLM-based report generation;
+- final delivery to Telegram;
+- run tracking and report persistence.
 
-## Confirmed Scope
+It also shows an important engineering choice: the Daily Brief can continue even when some market instruments are missing. The workflow marks them as unavailable instead of failing too early.
 
-The current public-safe repository confirms the existence of two real `n8n` workflows:
+## What The System Does
 
-1. `Trader Copilot - Collect Sources`
-2. `Trader Copilot - Daily Brief`
+### 1. Collect Sources
 
-The included SQL schema confirms the PostgreSQL tables used by the project:
+The `Trader Copilot - Collect Sources` workflow:
 
-- `tc_pipeline_runs`
-- `tc_raw_items`
-- `tc_normalized_facts`
-- `tc_llm_artifacts`
-- `tc_reports`
+- starts a pipeline run;
+- pulls data from public market and macro sources;
+- stores raw payloads;
+- stores normalized facts;
+- finalizes the run;
+- sends a short Telegram summary.
 
-Together, these artifacts show that the project tracks pipeline runs, stores raw source payloads, normalizes reusable facts, saves LLM artifacts, and persists final report records.
+### 2. Daily Brief
 
-## Confirmed Capabilities
+The `Trader Copilot - Daily Brief` workflow:
 
-The public-safe workflow exports show that Trader Copilot currently does all of the following:
+- starts on schedule or webhook;
+- collects live market, calendar, and news context;
+- builds a structured analyst prompt;
+- generates the report with an LLM;
+- stores the artifact and final report;
+- sends the final brief to Telegram.
 
-- initializes and tracks workflow runs in PostgreSQL;
-- collects market and macro data from multiple external sources;
-- stores raw payloads and normalized facts separately;
-- builds a structured analyst prompt for an LLM;
-- generates a Russian-language Telegram-ready daily brief;
-- stores generated artifacts and final report records;
-- sends workflow outcomes to Telegram;
-- finalizes workflow status with success, partial success, or failure states.
+## Architecture At A Glance
+
+```mermaid
+flowchart LR
+    A[Collect Sources workflow] --> B[Public market sources]
+    B --> C[(PostgreSQL)]
+    D[Daily Brief workflow] --> E[Public market, calendar, and news sources]
+    E --> D
+    C --> D
+    D --> F[OpenAI model node]
+    F --> G[(LLM artifacts)]
+    D --> H[(Reports)]
+    H --> I[Telegram delivery]
+```
+
+Simple flow:
+
+1. One workflow collects and stores source data.
+2. Another workflow builds the daily brief.
+3. PostgreSQL keeps runs, facts, artifacts, and reports.
+4. Telegram is the final delivery channel.
 
 ## Confirmed Data Sources
 
-The workflow artifacts show usage of these real external sources:
+The public-safe workflow files confirm these real sources:
 
 - FRED
 - Binance
@@ -58,25 +86,34 @@ The workflow artifacts show usage of these real external sources:
 - Forex Factory calendar
 - Google News RSS
 
-## Engineering Highlights
+## Confirmed Data Model
 
-The repository also captures several confirmed engineering decisions:
+The SQL schema confirms these PostgreSQL tables:
 
-- The Daily Brief workflow was adapted to continue when some instruments are unavailable instead of failing outright.
-- The workflow carries `availability_status` per instrument and an `availability_summary` block into the analyst prompt.
-- The Daily Brief prompt is constrained to use only the provided JSON context and to state clearly when data is unavailable.
-- The LLM output is stored alongside pipeline metadata instead of being treated as an ephemeral message only.
+- `tc_pipeline_runs`
+- `tc_raw_items`
+- `tc_normalized_facts`
+- `tc_llm_artifacts`
+- `tc_reports`
 
-These are useful portfolio signals because they show reliability thinking, prompt discipline, and traceability rather than only API wiring.
+These tables show a clear split between run tracking, raw inputs, normalized facts, LLM output, and final reports.
 
-## Architecture
+## Real Artifacts In This Repo
 
-High-level project documentation is available in:
+- [Collect Sources workflow](n8n/trader-copilot-collect-sources.workflow.json)
+- [Daily Brief workflow](n8n/trader-copilot-daily-brief.workflow.json)
+- [Sprint 2 SQL schema](db/sprint2_mvp_tables.sql)
+- [Docs guide](docs/README.md)
 
-- [Architecture](docs/architecture.md)
-- [Roadmap](docs/project-roadmap.md)
-- [Security](docs/security.md)
-- [Deployment](docs/deployment.md)
+## Documentation
+
+Recommended reading order:
+
+1. [Docs Guide](docs/README.md)
+2. [Architecture](docs/architecture.md)
+3. [Deployment](docs/deployment.md)
+4. [Security](docs/security.md)
+5. [Roadmap](docs/project-roadmap.md)
 
 ## Repository Structure
 
@@ -88,6 +125,7 @@ trader-copilot/
 |- db/
 |  `- sprint2_mvp_tables.sql
 |- docs/
+|  |- README.md
 |  |- architecture.md
 |  |- deployment.md
 |  |- project-roadmap.md
@@ -97,34 +135,35 @@ trader-copilot/
    `- trader-copilot-daily-brief.workflow.json
 ```
 
-Directory purpose:
+## Public-Safe Scope
 
-- `db/` contains the public-safe SQL schema derived from the historical project.
-- `n8n/` contains sanitized workflow exports prepared for publication.
-- `docs/` contains architecture, security, deployment, and roadmap documentation for the public portfolio version.
-
-## What Is Included In This Version
-
-This repository currently includes only the materials that are both real and safe to publish:
+This repository includes only materials that are both real and safe to publish:
 
 - sanitized workflow exports;
 - sanitized SQL schema;
-- documentation derived from confirmed historical artifacts.
-
-## What Is Intentionally Excluded
+- focused documentation based on confirmed artifacts.
 
 This repository does not include:
 
-- secrets, tokens, passwords, or credential values;
-- real chat IDs, webhook IDs, or production connection strings;
-- `.env` files or production-specific configuration;
-- historical runtime dumps or internal infrastructure details;
-- unsanitized exports from the working environment.
+- tokens, passwords, or API keys;
+- real chat IDs, webhook IDs, or connection strings;
+- `.env` files or production configuration;
+- raw runtime dumps or internal infrastructure details.
 
-It also does not yet include containerization, CI/CD, infrastructure-as-code, or local bootstrap automation in this public-safe version.
+## Why This Repo Works As A Portfolio Piece
 
-## Portfolio Positioning
+For a hiring manager, the value is not only the final brief.
 
-This repository is best read as a real automation case study in progress: a business-facing AI workflow that combines orchestration, data pipelines, persistence, prompt design, and outbound delivery.
+The value is the system around it:
 
-The current public-safe version is intentionally narrow. It favors verifiable engineering evidence over polished demo claims.
+- multi-step workflow design;
+- separation between raw data and normalized facts;
+- stored LLM artifacts and stored final reports;
+- safe public packaging of a real project;
+- a clear example of reliability work around partial data.
+
+## Current Boundaries
+
+This public repository does not claim more than the current artifacts prove.
+
+It does not yet include local bootstrap automation, Docker files, CI/CD, or full infrastructure setup. Those parts should be added only when they can be published safely.

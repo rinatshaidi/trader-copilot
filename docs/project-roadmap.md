@@ -1,69 +1,38 @@
+[Back to main README](../README.md) | [Docs Guide](README.md) | [Architecture](architecture.md) | [Deployment](deployment.md) | [Security](security.md)
+
 # Trader Copilot Roadmap
 
-## Purpose
+## Goal
 
-This roadmap is designed for the public repository version of Trader Copilot. It separates what is already confirmed by real artifacts from the work that would make the project stronger as a long-term engineering portfolio.
+Keep the repository strong, honest, and easy to review.
 
-## Confirmed Baseline
+The goal is not to make it bigger. The goal is to make it clearer.
 
-The current repository already provides:
+## Now
 
-- a real PostgreSQL schema;
-- two sanitized `n8n` workflows;
-- a public-safe project README;
-- architecture, security, and deployment documentation.
+The repository already includes:
 
-## Recommended Development Priorities
+- two real sanitized `n8n` workflows;
+- the real Sprint 2 SQL schema;
+- a public-safe README;
+- focused architecture, deployment, and security docs.
 
-### Phase 1: Public Repository Hardening
+## Next Most Useful Improvements
 
-Goal: make the current repository easier to evaluate quickly by employers and clients.
+- add a short data model note with table relationships;
+- add a small case study about the partial-data fix;
+- add a safe import checklist for `n8n`;
+- add a Mermaid fallback image only if GitHub rendering becomes a real issue.
 
-- keep documentation aligned with the real workflow exports and schema;
-- maintain a strict public-safe boundary for all future additions;
-- add release tags when the public repository reaches stable milestones;
-- document any future sanitization decisions in a repeatable way.
+## Later
 
-### Phase 2: Engineering Depth
+- add more sanitized real artifacts, but only after security review;
+- add release tags for stable public milestones;
+- improve repeatability without exposing infrastructure details.
 
-Goal: make the repository more valuable as an engineering artifact, not just a workflow export.
+## What Will Not Be Done
 
-- document source contracts and the role of each external feed;
-- document expected report structure and report lifecycle states;
-- add a migration strategy for schema evolution instead of keeping a single SQL snapshot only;
-- externalize reusable Code-node logic into testable modules if the project continues to grow.
-
-### Phase 3: Deployment Repeatability
-
-Goal: reduce setup ambiguity without exposing infrastructure details.
-
-- add a safe environment variable template with placeholders only;
-- add an import checklist for the `n8n` workflows;
-- add a reproducible local or VPS deployment path only when it can be documented without leaking sensitive information;
-- document backup and restore expectations for PostgreSQL and workflow exports.
-
-### Phase 4: Portfolio Strengthening
-
-Goal: help non-technical reviewers understand business value faster.
-
-- add sanitized screenshots after a dedicated review;
-- add a short case-study narrative around the Daily Brief workflow;
-- add change logs for major public milestones;
-- add a concise before-and-after explanation of the partial-data reliability improvement.
-
-## What To Avoid
-
-To keep the repository strong and focused, avoid these traps:
-
-- adding speculative features that are not backed by real project work;
-- publishing raw runtime exports just to make the repository look bigger;
-- mixing confidential infrastructure material into public documentation;
-- expanding scope before the current pipeline is clearly documented and repeatable.
-
-## Best Next Steps
-
-If the goal is maximum portfolio impact with minimum extra complexity, the best next steps are:
-
-1. keep the current public-safe repository clean and well documented;
-2. add one or two more real sanitized artifacts only after security review;
-3. improve repeatability and testing before adding new product scope.
+- no fake features;
+- no demo data just to make the repo look bigger;
+- no raw runtime exports;
+- no unsafe infrastructure details.

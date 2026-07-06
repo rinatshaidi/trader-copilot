@@ -1,57 +1,48 @@
-# Trader Copilot Deployment Notes
+[Back to main README](../README.md) | [Docs Guide](README.md) | [Architecture](architecture.md) | [Security](security.md) | [Roadmap](project-roadmap.md)
+
+# Trader Copilot Deployment Overview
 
 ## Scope
 
-This document describes the deployment shape that is directly implied by the public-safe artifacts in this repository.
+This document explains the runtime shape that is confirmed by the public-safe artifacts.
 
-It is intentionally not a production runbook. The goal is to explain how the project fits together operationally without exposing secrets or private infrastructure.
+It is not a production runbook.
 
-## Confirmed Runtime Components
+## What A Working Runtime Needs
 
-The included workflow exports and schema show that a working Trader Copilot runtime requires:
+The published workflows and schema show that Trader Copilot needs:
 
 - an `n8n` instance;
 - a PostgreSQL database;
-- a Telegram credential for outbound delivery;
-- an OpenAI credential for the Daily Brief generation step;
+- a Telegram credential for delivery;
+- an OpenAI credential for the Daily Brief step;
 - outbound HTTP access to the public data sources used by the workflows.
 
-## Confirmed Deployment Sequence
+## Safe Setup Order
 
-Based on the artifacts in this repository, the deployment flow looks like this:
+1. Create the PostgreSQL schema from `db/sprint2_mvp_tables.sql`.
+2. Create the needed credentials inside `n8n`.
+3. Import the sanitized workflows from `n8n/`.
+4. Replace the public placeholders in a private local environment.
+5. Test database writes and Telegram delivery.
 
-1. create the PostgreSQL schema from `db/sprint2_mvp_tables.sql`;
-2. create the required credentials inside `n8n`;
-3. import the sanitized workflows from `n8n/`;
-4. replace public placeholders with environment-specific private values locally;
-5. activate the workflows and validate database writes plus Telegram delivery.
+## What This Public Repo Does Not Include
 
-## What Is Intentionally Missing
+- Docker or Compose files
+- infrastructure-as-code
+- CI/CD workflows
+- deployment scripts
+- production environment variables
+- private endpoints or live settings
 
-This repository does not currently include:
+## Important Note
 
-- Docker or Compose files;
-- infrastructure-as-code;
-- deployment scripts;
-- CI/CD workflows;
-- production environment variables;
-- private endpoint configuration.
+The workflow files in this repository are sanitized.
 
-That omission is intentional. The current public repository is meant to document the real application shape first, then add repeatable automation only when it can be done safely.
+That means they are useful for review, learning, and controlled import work. They are not ready for direct production use without private local setup.
 
-## Deployment Considerations
+## Best Next Improvement
 
-- The public workflow files are sanitized, so they are not drop-in production files.
-- Placeholder credential references must be mapped to real local credentials in a private environment.
-- Placeholder webhook values must be replaced locally and should not be copied into a live system as-is.
-- The Daily Brief workflow is designed to tolerate missing market instruments, but deployment validation should still confirm source availability and downstream delivery.
+The most useful next step for deployment quality would be a safe setup checklist with placeholders only.
 
-## Recommended Next Improvement
-
-The highest-value next deployment improvement would be a safe bootstrap layer with placeholders only:
-
-- an environment variable template without secrets;
-- an import checklist for `n8n`;
-- a deployment checklist for PostgreSQL setup and workflow validation.
-
-That would improve repeatability without weakening the current security boundary.
+That would improve repeatability without exposing secrets.
