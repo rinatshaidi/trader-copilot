@@ -53,18 +53,7 @@ The `Trader Copilot - Daily Brief` workflow:
 
 ## Architecture At A Glance
 
-```mermaid
-flowchart LR
-    A[Collect Sources workflow] --> B[Public market sources]
-    B --> C[(PostgreSQL)]
-    D[Daily Brief workflow] --> E[Public market, calendar, and news sources]
-    E --> D
-    C --> D
-    D --> F[OpenAI model node]
-    F --> G[(LLM artifacts)]
-    D --> H[(Reports)]
-    H --> I[Telegram delivery]
-```
+![Trader Copilot architecture](docs/architecture-diagram.svg)
 
 Simple flow:
 
@@ -126,6 +115,7 @@ trader-copilot/
 |  `- sprint2_mvp_tables.sql
 |- docs/
 |  |- README.md
+|  |- architecture-diagram.svg
 |  |- architecture.md
 |  |- deployment.md
 |  |- project-roadmap.md

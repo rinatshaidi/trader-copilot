@@ -12,18 +12,7 @@ This document uses only what is confirmed by the public-safe artifacts in this r
 
 ## System In One View
 
-```mermaid
-flowchart LR
-    A[Collect Sources workflow] --> B[Public sources: FRED, Binance, Coinbase, GDELT]
-    B --> C[(PostgreSQL)]
-    D[Daily Brief workflow] --> E[Public sources: TradingView, Frankfurter, Forex Factory, Google News, Binance]
-    E --> D
-    C --> D
-    D --> F[OpenAI model node]
-    F --> G[(tc_llm_artifacts)]
-    D --> H[(tc_reports)]
-    H --> I[Telegram]
-```
+![Trader Copilot architecture diagram](architecture-diagram.svg)
 
 Text version:
 

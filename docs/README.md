@@ -18,7 +18,7 @@ If you have 15 minutes:
 ## What Each File Covers
 
 - [architecture.md](architecture.md) - the system flow, workflows, database role, and key engineering choices.
-- [deployment.md](deployment.md) - what the runtime needs and what is intentionally not included in the public repo.
+- [architecture-diagram.svg](architecture-diagram.svg) - a static GitHub-friendly architecture view.`r`n- [deployment.md](deployment.md) - what the runtime needs and what is intentionally not included in the public repo.
 - [security.md](security.md) - the public-safe boundary and what was removed or hidden.
 - [project-roadmap.md](project-roadmap.md) - the most useful next improvements for the repo.
 

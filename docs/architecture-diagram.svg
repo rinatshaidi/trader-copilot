@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="520" viewBox="0 0 1200 520" role="img" aria-labelledby="title desc">
+  <title id="title">Trader Copilot architecture diagram</title>
+  <desc id="desc">Public-safe architecture diagram for Trader Copilot.</desc>
+  <defs>
+    <style>
+      .bg { fill: #f7f8fa; }
+      .title { font: 700 28px Arial, sans-serif; fill: #1f2937; }
+      .label { font: 600 18px Arial, sans-serif; fill: #111827; }
+      .text { font: 14px Arial, sans-serif; fill: #374151; }
+      .box-blue { fill: #dbeafe; stroke: #2563eb; stroke-width: 2; }
+      .box-green { fill: #dcfce7; stroke: #16a34a; stroke-width: 2; }
+      .box-yellow { fill: #fef3c7; stroke: #d97706; stroke-width: 2; }
+      .box-pink { fill: #fce7f3; stroke: #db2777; stroke-width: 2; }
+      .box-gray { fill: #e5e7eb; stroke: #4b5563; stroke-width: 2; }
+      .arrow { stroke: #4b5563; stroke-width: 3; fill: none; marker-end: url(#arrowhead); }
+    </style>
+    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#4b5563" />
+    </marker>
+  </defs>
+
+  <rect class="bg" x="0" y="0" width="1200" height="520" rx="20" />
+  <text class="title" x="40" y="48">Trader Copilot - Public-safe architecture</text>
+
+  <rect class="box-yellow" x="40" y="100" width="240" height="96" rx="16" />
+  <text class="label" x="60" y="130">Public sources</text>
+  <text class="text" x="60" y="156">FRED, Binance, Coinbase,</text>
+  <text class="text" x="60" y="176">GDELT</text>
+
+  <rect class="box-blue" x="340" y="100" width="230" height="96" rx="16" />
+  <text class="label" x="360" y="130">Collect Sources</text>
+  <text class="text" x="360" y="156">Raw payloads</text>
+  <text class="text" x="360" y="176">Normalized facts</text>
+
+  <rect class="box-green" x="640" y="100" width="190" height="96" rx="16" />
+  <text class="label" x="660" y="130">PostgreSQL</text>
+  <text class="text" x="660" y="156">Runs</text>
+  <text class="text" x="660" y="176">Facts and reports</text>
+
+  <rect class="box-yellow" x="40" y="292" width="240" height="126" rx="16" />
+  <text class="label" x="60" y="322">Public sources</text>
+  <text class="text" x="60" y="348">TradingView, Frankfurter,</text>
+  <text class="text" x="60" y="368">Forex Factory, Google News,</text>
+  <text class="text" x="60" y="388">Binance</text>
+
+  <rect class="box-blue" x="340" y="292" width="230" height="126" rx="16" />
+  <text class="label" x="360" y="322">Daily Brief</text>
+  <text class="text" x="360" y="348">Prompt building</text>
+  <text class="text" x="360" y="368">Partial-data handling</text>
+  <text class="text" x="360" y="388">Final brief flow</text>
+
+  <rect class="box-pink" x="640" y="292" width="190" height="96" rx="16" />
+  <text class="label" x="660" y="322">OpenAI node</text>
+  <text class="text" x="660" y="348">Report generation</text>
+
+  <rect class="box-gray" x="900" y="252" width="190" height="76" rx="16" />
+  <text class="label" x="920" y="282">LLM artifacts</text>
+  <text class="text" x="920" y="306">Prompts and output</text>
+
+  <rect class="box-gray" x="900" y="362" width="190" height="76" rx="16" />
+  <text class="label" x="920" y="392">Reports</text>
+  <text class="text" x="920" y="416">Stored final brief</text>
+
+  <rect class="box-green" x="1110" y="362" width="70" height="76" rx="16" />
+  <text class="label" x="1120" y="392">Telegram</text>
+  <text class="text" x="1120" y="416">Delivery</text>
+
+  <path class="arrow" d="M280 148 L340 148" />
+  <path class="arrow" d="M570 148 L640 148" />
+  <path class="arrow" d="M280 355 L340 355" />
+  <path class="arrow" d="M735 196 L735 260 L570 355" />
+  <path class="arrow" d="M570 340 L640 340" />
+  <path class="arrow" d="M830 320 L900 290" />
+  <path class="arrow" d="M830 350 L900 400" />
+  <path class="arrow" d="M1090 400 L1110 400" />
+</svg>
